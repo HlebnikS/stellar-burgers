@@ -35,7 +35,6 @@ const App = () => {
   const background = location.state?.background;
 
   const { isLoading } = useSelector((state) => state.ingredients);
-
   const { isAuthChecked, user } = useSelector((state) => state.auth);
 
   useEffect(() => {
@@ -136,27 +135,52 @@ const App = () => {
         <Route
           path='/feed/:number'
           element={
-            <Modal title='Детали заказа' onClose={() => navigate(-1)}>
-              <OrderInfo />
-            </Modal>
-          }
-        />
-        <Route
-          path='/ingredients/:id'
-          element={
-            <Modal title='Детали ингредиента' onClose={() => navigate(-1)}>
-              <IngredientDetails />
-            </Modal>
-          }
-        />
-        <Route
-          path='/profile/orders/:number'
-          element={
-            <ProtectedRoute>
+            background ? (
               <Modal title='Детали заказа' onClose={() => navigate(-1)}>
                 <OrderInfo />
               </Modal>
-            </ProtectedRoute>
+            ) : (
+              <OrderInfo />
+            )
+          }
+        />
+
+        <Route
+          path='/ingredients/:id'
+          element={
+            background ? (
+              <Modal title='Детали ингредиента' onClose={() => navigate(-1)}>
+                <IngredientDetails />
+              </Modal>
+            ) : (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  minHeight: 'calc(80vh - 80px)'
+                }}
+              >
+                <IngredientDetails />
+              </div>
+            )
+          }
+        />
+
+        <Route
+          path='/profile/orders/:number'
+          element={
+            background ? (
+              <ProtectedRoute>
+                <Modal title='Детали заказа' onClose={() => navigate(-1)}>
+                  <OrderInfo />
+                </Modal>
+              </ProtectedRoute>
+            ) : (
+              <ProtectedRoute>
+                <OrderInfo />
+              </ProtectedRoute>
+            )
           }
         />
 
