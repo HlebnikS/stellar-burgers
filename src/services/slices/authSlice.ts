@@ -23,11 +23,41 @@ const initialState: TAuthState = {
   error: null
 };
 
-export const registerUser = createAsyncThunk('auth/register', registerUserApi);
-export const loginUser = createAsyncThunk('auth/login', loginUserApi);
+export const registerUser = createAsyncThunk(
+  'auth/register',
+  async (data: { email: string; password: string; name: string }) => {
+    const response = await registerUserApi(data);
+    setCookie('accessToken', response.accessToken);
+    localStorage.setItem('refreshToken', response.refreshToken);
+    return response;
+  }
+);
+
+export const loginUser = createAsyncThunk(
+  'auth/login',
+  async (data: { email: string; password: string }) => {
+    const response = await loginUserApi(data);
+    setCookie('accessToken', response.accessToken);
+    localStorage.setItem('refreshToken', response.refreshToken);
+    return response;
+  }
+);
+
 export const getUser = createAsyncThunk('auth/getUser', getUserApi);
-export const updateUser = createAsyncThunk('auth/updateUser', updateUserApi);
-export const logoutUser = createAsyncThunk('auth/logout', logoutApi);
+
+export const updateUser = createAsyncThunk(
+  'auth/updateUser',
+  async (data: { name: string; email: string; password?: string }) => {
+    const response = await updateUserApi(data);
+    return response;
+  }
+);
+
+export const logoutUser = createAsyncThunk('auth/logout', async () => {
+  await logoutApi();
+  deleteCookie('accessToken');
+  localStorage.removeItem('refreshToken');
+});
 
 export const authSlice = createSlice({
   name: 'auth',
@@ -46,14 +76,11 @@ export const authSlice = createSlice({
       .addCase(registerUser.fulfilled, (state, action) => {
         state.isLoading = false;
         state.user = action.payload.user;
-        setCookie('accessToken', action.payload.accessToken);
-        localStorage.setItem('refreshToken', action.payload.refreshToken);
       })
       .addCase(registerUser.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.error.message || 'Ошибка регистрации';
       })
-
       .addCase(loginUser.pending, (state) => {
         state.isLoading = true;
         state.error = null;
@@ -61,14 +88,11 @@ export const authSlice = createSlice({
       .addCase(loginUser.fulfilled, (state, action) => {
         state.isLoading = false;
         state.user = action.payload.user;
-        setCookie('accessToken', action.payload.accessToken);
-        localStorage.setItem('refreshToken', action.payload.refreshToken);
       })
       .addCase(loginUser.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.error.message || 'Ошибка входа';
       })
-
       .addCase(getUser.pending, (state) => {
         state.isLoading = true;
       })
@@ -82,22 +106,28 @@ export const authSlice = createSlice({
         state.isAuthChecked = true;
         state.user = null;
       })
-
+      .addCase(updateUser.pending, (state) => {
+        state.isLoading = true;
+      })
       .addCase(updateUser.fulfilled, (state, action) => {
+        state.isLoading = false;
         state.user = action.payload.user;
       })
+      .addCase(updateUser.rejected, (state, action) => {
+        state.isLoading = false;
+        state.error = action.error.message || 'Ошибка обновления';
+      })
 
+      .addCase(logoutUser.pending, (state) => {
+        state.isLoading = true;
+      })
       .addCase(logoutUser.fulfilled, (state) => {
         state.user = null;
         state.isAuthChecked = true;
-        deleteCookie('accessToken');
-        localStorage.removeItem('refreshToken');
       })
       .addCase(logoutUser.rejected, (state) => {
         state.user = null;
         state.isAuthChecked = true;
-        deleteCookie('accessToken');
-        localStorage.removeItem('refreshToken');
       });
   }
 });

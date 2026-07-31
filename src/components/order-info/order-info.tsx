@@ -1,20 +1,29 @@
-import { FC, useMemo } from 'react';
+import { FC, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { Preloader } from '../ui/preloader';
 import { OrderInfoUI } from '../ui/order-info';
 import { TIngredient } from '@utils-types';
-import { useSelector } from '../../services/store';
+import { useSelector, useDispatch } from '../../services/store';
+import { fetchOrderByNumber } from '../../services/slices/feedSlice';
 
 export const OrderInfo: FC = () => {
   const { number } = useParams<{ number: string }>();
+  const dispatch = useDispatch();
 
   const feedOrders = useSelector((state) => state.feed.orders);
   const userOrders = useSelector((state) => state.orders.orders);
   const ingredients = useSelector((state) => state.ingredients.ingredients);
+  const isLoading = useSelector((state) => state.feed.isLoading);
 
   const orderData =
     feedOrders.find((item) => item.number === Number(number)) ||
     userOrders.find((item) => item.number === Number(number));
+
+  useEffect(() => {
+    if (number && !orderData && !isLoading) {
+      dispatch(fetchOrderByNumber(Number(number)));
+    }
+  }, [number, orderData, isLoading, dispatch]);
 
   const orderInfo = useMemo(() => {
     if (!orderData || !ingredients.length) return null;
@@ -57,7 +66,7 @@ export const OrderInfo: FC = () => {
     };
   }, [orderData, ingredients]);
 
-  if (!orderInfo) {
+  if (!orderInfo || isLoading) {
     return <Preloader />;
   }
 

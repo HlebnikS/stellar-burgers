@@ -21,12 +21,12 @@ export const ProtectedRoute = ({
 
   const isAuthenticated = !!user;
 
-  if (!onlyUnAuth && !isAuthenticated) {
-    return <Navigate to='/login' state={{ from: location }} replace />;
+  if (onlyUnAuth && isAuthenticated) {
+    return <Navigate to={location.state?.from?.pathname || '/'} replace />;
   }
 
-  if (onlyUnAuth && isAuthenticated) {
-    return <Navigate to='/' replace />;
+  if (!onlyUnAuth && !isAuthenticated) {
+    return <Navigate to='/login' state={{ from: location }} replace />;
   }
 
   return <>{children}</>;
