@@ -1,56 +1,43 @@
 import { test, expect } from '@playwright/test';
-import fs from 'fs';
 import path from 'path';
 
-// Читаем HAR-файлы и извлекаем данные
-function getHarData(harPath: string) {
-  const harContent = fs.readFileSync(harPath, 'utf-8');
-  const har = JSON.parse(harContent);
-  const entry = har.log.entries[0];
-  return JSON.parse(entry.response.content.text);
-}
+const BUN_ID = '643d69a5c3f7b9001cfa093c';
+const MAIN_ID = '643d69a5c3f7b9001cfa093e';
+
+const BUN_NAME = 'Краторная булка N-200i';
+const MAIN_NAME = 'Биокотлета из марсианской Магнолии';
 
 test.describe('Конструктор бургера', () => {
   test.beforeEach(async ({ context, page }) => {
-    // Пути к HAR-файлам
     const ingredientsHar = path.resolve(__dirname, './hars/ingredients.har');
     const userHar = path.resolve(__dirname, './hars/user.har');
     const orderHar = path.resolve(__dirname, './hars/order.har');
 
-    // Извлекаем данные из HAR-файлов
-    const ingredientsData = getHarData(ingredientsHar);
-    const userData = getHarData(userHar);
-    const orderData = getHarData(orderHar);
-
-    // Перехватываем запросы и возвращаем данные из HAR
-    await context.route('**/api/ingredients', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(ingredientsData)
-      });
+    await page.routeFromHAR(ingredientsHar, {
+      url: '**/api/ingredients',
+      notFound: 'fallback'
     });
 
-    await context.route('**/api/auth/user', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(userData)
-      });
+    await page.routeFromHAR(userHar, {
+      url: '**/api/auth/user',
+      notFound: 'fallback'
     });
 
-    await context.route('**/api/orders', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(orderData)
-      });
+    await page.routeFromHAR(orderHar, {
+      url: '**/api/orders',
+      notFound: 'fallback'
     });
 
-    // Подставляем токены авторизации
+    await context.addCookies([
+      {
+        name: 'accessToken',
+        value: 'Bearer mock-access-token',
+        url: 'http://localhost:4000'
+      }
+    ]);
+
     await page.addInitScript(() => {
-      localStorage.setItem('accessToken', 'Bearer mock-access-token');
-      document.cookie = 'refreshToken=mock-refresh-token';
+      localStorage.setItem('refreshToken', 'mock-refresh-token');
     });
 
     await page.goto('/');
@@ -59,77 +46,134 @@ test.describe('Конструктор бургера', () => {
   test('Добавление булки и начинки из списка в конструктор', async ({
     page
   }) => {
-    await page
-      .getByText('Добавить')
-      .first()
-      .waitFor({ state: 'visible', timeout: 10000 });
+    const bunCard = page.getByTestId(`ingredient-${BUN_ID}`);
+    const mainCard = page.getByTestId(`ingredient-${MAIN_ID}`);
+    const burgerConstructor = page.getByTestId('burger-constructor');
 
-    const addButton = page.getByText('Добавить').first();
-    await addButton.dblclick();
-    await page.waitForTimeout(1000);
+    await expect(bunCard).toBeVisible();
+    await expect(mainCard).toBeVisible();
 
-    const addMainButton = page.getByText('Добавить').nth(1);
-    await addMainButton.dblclick();
-    await page.waitForTimeout(1000);
+    await bunCard.getByRole('button', { name: 'Добавить' }).click();
 
-    await expect(page.getByText('Краторная булка N-200i').nth(1)).toBeVisible({
-      timeout: 5000
-    });
+    await mainCard.getByRole('button', { name: 'Добавить' }).click();
+
     await expect(
-      page.getByText('Биокотлета из марсианской Магнолии').nth(1)
-    ).toBeVisible({ timeout: 5000 });
+      burgerConstructor.getByText(`${BUN_NAME} (верх)`, {
+        exact: true
+      })
+    ).toBeVisible();
+
+    await expect(
+      burgerConstructor.getByText(MAIN_NAME, {
+        exact: true
+      })
+    ).toBeVisible();
   });
 
   test('Открытие и закрытие модального окна ингредиента', async ({ page }) => {
-    await page
-      .getByText('Добавить')
-      .first()
-      .waitFor({ state: 'visible', timeout: 10000 });
+    const bunCard = page.getByTestId(`ingredient-${BUN_ID}`);
 
-    await page.getByText('Краторная булка N-200i').first().click();
-    await expect(page.getByText('Детали ингредиента')).toBeVisible({
-      timeout: 5000
-    });
+    await expect(bunCard).toBeVisible();
 
-    // Проверка, что в модалке данные именно этого ингредиента
-    await expect(page.getByText('Краторная булка N-200i').nth(1)).toBeVisible({
-      timeout: 3000
-    });
-    await expect(page.getByText('420')).toBeVisible({ timeout: 3000 });
-    await expect(page.getByText('80')).toBeVisible({ timeout: 3000 });
+    await bunCard.getByText(BUN_NAME, { exact: true }).click();
 
-    await page.keyboard.press('Escape');
-    await expect(page.getByText('Детали ингредиента')).not.toBeVisible({
-      timeout: 3000
-    });
+    const modal = page.getByTestId('modal');
 
-    await page.getByText('Краторная булка N-200i').first().click();
-    await expect(page.getByText('Детали ингредиента')).toBeVisible({
-      timeout: 5000
-    });
+    await expect(modal).toBeVisible();
 
-    await page.mouse.click(50, 50);
-    await page.waitForTimeout(500);
-    await expect(page.getByText('Детали ингредиента')).not.toBeVisible({
-      timeout: 3000
-    });
+    await expect(
+      modal.getByText('Детали ингредиента', {
+        exact: true
+      })
+    ).toBeVisible();
+
+    await expect(
+      modal.getByText(BUN_NAME, {
+        exact: true
+      })
+    ).toBeVisible();
+
+    await expect(
+      modal.getByText('420', {
+        exact: true
+      })
+    ).toBeVisible();
+
+    await expect(
+      modal.getByText('80', {
+        exact: true
+      })
+    ).toBeVisible();
+
+    await modal.getByRole('button', { name: 'Закрыть' }).click();
+
+    await expect(modal).not.toBeVisible();
   });
 
   test('Создание заказа', async ({ page }) => {
+    const bunCard = page.getByTestId(`ingredient-${BUN_ID}`);
+    const mainCard = page.getByTestId(`ingredient-${MAIN_ID}`);
+    const burgerConstructor = page.getByTestId('burger-constructor');
+
+    await expect(bunCard).toBeVisible();
+    await expect(mainCard).toBeVisible();
+
+    await bunCard.getByRole('button', { name: 'Добавить' }).click();
+
+    await mainCard.getByRole('button', { name: 'Добавить' }).click();
+
+    await expect(
+      burgerConstructor.getByText(`${BUN_NAME} (верх)`, {
+        exact: true
+      })
+    ).toBeVisible();
+
+    await expect(
+      burgerConstructor.getByText(MAIN_NAME, {
+        exact: true
+      })
+    ).toBeVisible();
+
     await page
-      .getByText('Добавить')
-      .first()
-      .waitFor({ state: 'visible', timeout: 10000 });
+      .getByRole('button', {
+        name: /оформить заказ/i
+      })
+      .click();
 
-    await page.getByText('Добавить').first().dblclick();
-    await page.getByText('Добавить').nth(1).dblclick();
-    await page.waitForTimeout(1000);
+    const modal = page.getByTestId('modal');
 
-    await page.getByRole('button', { name: /оформить заказ/i }).click();
+    await expect(modal).toBeVisible();
 
-    await expect(page.getByText('12345')).toBeVisible({ timeout: 5000 });
+    await expect(
+      modal.getByText('12345', {
+        exact: true
+      })
+    ).toBeVisible();
 
-    await page.keyboard.press('Escape');
-    await expect(page.getByText('12345')).not.toBeVisible({ timeout: 3000 });
+    await modal.getByRole('button', { name: 'Закрыть' }).click();
+
+    await expect(modal).not.toBeVisible();
+
+    await expect(
+      burgerConstructor.getByText(`${BUN_NAME} (верх)`, {
+        exact: true
+      })
+    ).not.toBeVisible();
+
+    await expect(
+      burgerConstructor.getByText(MAIN_NAME, {
+        exact: true
+      })
+    ).not.toBeVisible();
+
+    await expect(
+      burgerConstructor.getByText('Выберите булки').first()
+    ).toBeVisible();
+
+    await expect(
+      burgerConstructor.getByText('Выберите начинку', {
+        exact: true
+      })
+    ).toBeVisible();
   });
 });
